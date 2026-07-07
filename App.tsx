@@ -1,71 +1,38 @@
 /**
- * Simple Plugin
- *
- * @format
+ * App.tsx — plugin host UI. Renders nothing while idle. When either
+ * sidebar button (or, for the config/gear button, index.js) calls
+ * settingsBridge.openSettings(), this component swaps in the visible
+ * SettingsScreen — in plain "settings" mode, or "confirmInsert" mode (the
+ * pre-insert popup with an Insert button) for the "New Header Page" button
+ * when HeaderConfig.confirmBeforeInsert is true.
  */
+import React, {useState, useEffect} from 'react';
+import {View, StyleSheet} from 'react-native';
+import {SettingsScreen} from './src/SettingsScreen';
+import {onOpenSettings, OpenSettingsOptions} from './src/settingsBridge';
+import {PluginManager} from 'sn-plugin-lib';
 
-import React from 'react';
-import {
-  StatusBar,
-  StyleSheet,
-  Text,
-  useColorScheme,
-  View,
-  Pressable,
-} from 'react-native';
-import { PluginManager } from 'rtn-supernote-plugin-core';
+export default function App() {
+  const [openOptions, setOpenOptions] = useState<OpenSettingsOptions | null>(null);
 
-/**
- * Plugin View
- * Displays Hello World text in the center of the screen
- */
-function App(): React.JSX.Element {
-  const isDarkMode = useColorScheme() === 'dark';
+  useEffect(() => onOpenSettings(opts => setOpenOptions(opts)), []);
 
-  const handleClose = () => {
-    PluginManager.closePluginView();
-  };
+  if (!openOptions) {
+    return <View style={styles.idle} pointerEvents="none" />;
+  }
 
   return (
-    <View style={styles.container}>
-      <Pressable style={styles.closeButton} onPress={handleClose}>
-        <Text style={[styles.closeText, {color: isDarkMode ? '#ffffff' : '#000000'}]}>✕</Text>
-      </Pressable>
-      <StatusBar
-        barStyle={isDarkMode ? 'light-content' : 'dark-content'}
-        backgroundColor={isDarkMode ? '#000000' : '#ffffff'}
-      />
-      <Text style={[styles.helloText, {color: isDarkMode ? '#ffffff' : '#000000'}]}>
-        Hello World
-      </Text>
-    </View>
+    <SettingsScreen
+      mode={openOptions.mode}
+      onInsert={openOptions.onInsert}
+      onClose={() => {
+        setOpenOptions(null);
+        PluginManager.closePluginView();
+      }}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-  },
-  closeButton: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  closeText: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  helloText: {
-    fontSize: 24,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
+  idle: {flex: 1, backgroundColor: 'transparent'},
 });
-
-export default App;

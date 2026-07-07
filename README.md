@@ -1,97 +1,188 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# Supernote Header Plugin — wiring guide
 
-# Getting Started
+This folder contains the **complete source files** for a Supernote header
+plugin. It is **not a standalone RN project** — you drop these files into a
+fresh plugin scaffold.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+## Features (full parity with the DC design)
 
-## Step 1: Start Metro
+- **Clock**: Analog (daylight-tinted face) or Flip (daylight-tinted cards)
+- **Time format**: 24h or 12h
+- **Show/hide toggles**: location, weather, clock, digital time, day name, calendar
+- **Custom chips**: Meeting / Personal / Idea with configurable labels, each independently toggleable
+- **Device support**: Manta (1920×2560) and Nomad (1404×1872)
+- **Toolbar position**: Left / Right / Top / Bottom / Float — with dashed-border reserve indicator
+- **Grid styles**: Dots / Lines / Quadrille / Blank
+- **Grid darkness**: Faint / Light / Medium / Dark / Black
+- **Grid spacing**: Extra Tight / Tight / Normal / Wide / Extra Wide (auto-fits whole cells)
+- **Live weather**: IP geolocation → Open-Meteo (temperature, condition, sunrise/sunset)
+- **Daylight-aware tinting**: clock face and flip cards shade from white (noon) to black (midnight)
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+## File structure
 
-To start the Metro dev server, run the following command from the root of your React Native project:
-
-```sh
-# Using npm
-npm start
-
-# OR using Yarn
-yarn start
+```
+plugin/
+├── README.md          ← this file
+├── buildPlugin.sh     ← build script
+└── src/
+    ├── index.js       ← plugin entry (button registration + event listener)
+    ├── App.tsx        ← RN host, mounts off-screen HeaderCard
+    ├── HeaderCard.tsx ← full-page renderer (header + grid + toolbar reserve)
+    ├── renderHeader.ts← view-shot capture at native page size
+    ├── config.ts      ← default config + AsyncStorage persistence
+    ├── types.ts       ← shared TypeScript types
+    └── weather.ts     ← geo + Open-Meteo weather fetching
 ```
 
-## Step 2: Build and run your app
+## 1. Scaffold the project
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
-
-### Android
-
-```sh
-# Using npm
-npm run android
-
-# OR using Yarn
-yarn android
+```bash
+npx @react-native-community/cli init header_plugin \
+  --template @supernote-plugin/sn-plugin-template \
+  --version 0.79.2
 ```
 
-### iOS
+Then copy these files in:
 
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
-
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
-
-```sh
-bundle install
+```
+header_plugin/
+├── index.js              ← from plugin/src/index.js  (replaces template)
+├── App.tsx               ← from plugin/src/App.tsx   (replaces template)
+├── src/
+│   ├── HeaderCard.tsx
+│   ├── renderHeader.ts
+│   ├── config.ts
+│   ├── types.ts
+│   └── weather.ts
+└── assets/icon/icon.png  ← keep template default or replace
 ```
 
-Then, and every time you update your native dependencies, run:
+Update import paths in `index.js` / `App.tsx` if you restructure — they
+currently import as siblings; either keep them flat or adjust the strings.
 
-```sh
-bundle exec pod install
+## 2. Install deps
+
+```bash
+cd header_plugin
+npm install react-native-svg react-native-view-shot react-native-fs \
+  @react-native-async-storage/async-storage
 ```
 
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
+All four are stable RN libs with autolinking. Run `npx pod-install` for iOS
+if you ever target it (the Supernote runs Android only).
 
-```sh
-# Using npm
-npm run ios
+## 3. Permissions
 
-# OR using Yarn
-yarn ios
+Edit `android/app/src/main/AndroidManifest.xml` and add inside `<manifest>`:
+
+```xml
+<uses-permission android:name="android.permission.INTERNET" />
 ```
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+Without this, `fetch()` to the geo + weather APIs will silently fail and the
+plugin will fall back to the hard-coded default location.
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+## 4. Bundle the font
 
-## Step 3: Modify your app
+The header uses **Space Grotesk**. Download the family from Google Fonts,
+drop the `.ttf` files in:
 
-Now that you have successfully run the app, let's make changes!
+```
+android/app/src/main/assets/fonts/
+  SpaceGrotesk-Regular.ttf
+  SpaceGrotesk-Medium.ttf
+  SpaceGrotesk-SemiBold.ttf
+  SpaceGrotesk-Bold.ttf
+```
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+Then either add to `android/app/build.gradle`:
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+```gradle
+apply from: "../../node_modules/react-native/react.gradle"
+project.ext.react = [ enableHermes: true ]
+project.ext.vectoricons = [
+  iconFontNames: [
+    'SpaceGrotesk-Regular.ttf',
+    'SpaceGrotesk-Medium.ttf',
+    'SpaceGrotesk-SemiBold.ttf',
+    'SpaceGrotesk-Bold.ttf'
+  ]
+]
+```
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+…or use `npx react-native-asset` after listing the fonts in `react-native.config.js`:
 
-## Congratulations! :tada:
+```js
+module.exports = { assets: ['./android/app/src/main/assets/fonts/'] };
+```
 
-You've successfully run and modified your React Native App. :partying_face:
+## 5. Create app.json
 
-### Now what?
+The `index.js` imports `{name}` from `app.json`. Make sure you have:
 
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
+```json
+{
+  "name": "header_plugin",
+  "displayName": "Supernote Header"
+}
+```
 
-# Troubleshooting
+## 6. Build & install
 
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
+From `header_plugin/`:
 
-# Learn More
+```bash
+./buildPlugin.sh    # macOS/Linux
+```
 
-To learn more about React Native, take a look at the following resources:
+Copy `build/outputs/plugin.snplg` to the device's `MyStyle` folder, then on
+device: Settings → Apps → Plugins → Add Plugin → select the file → Install.
 
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+## 7. How it runs
+
+1. User taps **New Header Page** in the NOTE toolbar.
+2. `index.js` listener:
+   - loads saved config from AsyncStorage (or uses defaults)
+   - reads `getCurrentFilePath()` and `getCurrentPageNum()`
+   - calls `fetchLive()` (geojs + Open-Meteo)
+   - calls `captureHeader(data)` — pushes data into the off-screen
+     `<HeaderCard />` mounted in `App.tsx`, waits one frame, then
+     `react-native-view-shot` captures at **full page size** (e.g. 1920×2560)
+   - calls `PluginFileAPI.insertNotePage({ template: 'style_blank' })`
+   - calls `PluginNoteAPI.insertImage(pngPath)` → `saveCurrentNote()`
+
+## 8. Customizing defaults
+
+Edit `config.ts` → `DEFAULT_CONFIG` to change the out-of-box settings.
+At runtime, config is persisted via AsyncStorage — any saved preferences
+override the defaults on the next generation.
+
+To let users change settings from the device, you would add a second button
+with `showType: 1` that opens a settings panel (a future enhancement).
+
+## 9. The page-target gotcha
+
+`insertImage` targets the **current** page, not the page you just inserted.
+Two clean flows:
+
+- **A — append after current page, stay put**: keep `insertNotePage` (page+1),
+  call `reloadFile()`, then nav the user to the new page from your UX.
+- **B — image-only, no new page**: skip `insertNotePage` entirely. Just
+  `insertImage` on whatever page the user is currently on.
+
+Flow A is in the code as a starting point.
+
+## 10. Tweaking the visual
+
+`HeaderCard.tsx` is a 1:1 port of `Supernote Header.dc.html`. Key constants:
+
+```ts
+TOOLBAR_W = 132      // left/right gutter the device toolbar overlays
+TOOLBAR_TOP_H = 116  // top system bar
+TOOLBAR_BOT_H = 76   // bottom page-number bar
+HEADER_H = 296       // header card height
+GRID_GAP = 30        // space between header and grid
+```
+
+The full page is captured as a PNG, so the header card, grid, and toolbar
+reserve indicator all land in the correct positions on the note page.
